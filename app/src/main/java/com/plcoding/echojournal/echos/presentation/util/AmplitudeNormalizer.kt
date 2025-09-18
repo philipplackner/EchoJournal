@@ -31,6 +31,21 @@ object AmplitudeNormalizer {
         return remapped
     }
 
+    fun normalize(
+        sourceAmplitudes: List<Float>,
+        barsCount : Int,
+    ): List<Float> {
+        if(sourceAmplitudes.isEmpty()) {
+            return emptyList()
+        }
+
+        val resampled = resampleAmplitudes(sourceAmplitudes, barsCount)
+        val remapped = remapAmplitudes(resampled)
+
+        return remapped
+    }
+
+
     private fun remapAmplitudes(amplitudes: List<Float>): List<Float> {
         val outputRange = MAX_OUTPUT - MIN_OUTPUT
         val scaleFactor = MAX_OUTPUT - AMPLITUDE_MIN_OUTPUT_THRESHOLD
