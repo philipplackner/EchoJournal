@@ -1,17 +1,23 @@
 package com.plcoding.echojournal.echos.presentation.echos.components
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -28,22 +34,38 @@ fun EchoExpandableText(
     modifier: Modifier = Modifier,
     collapsedMaxLine: Int = 3
 ) {
-    var isExpanded by remember {
-        mutableStateOf(false)
-    }
-    var isClickable by remember {
-        mutableStateOf(false)
-    }
-    var lastCharacterIndex by remember {
-        mutableIntStateOf(0)
-    }
+    var isExpanded by remember { mutableStateOf(false) }
+    var isClickable by remember { mutableStateOf(false) }
+    var lastCharacterIndex by remember { mutableIntStateOf(0) }
+    var collapsedHeight by remember { mutableIntStateOf(0) }
+    var expandedHeight by remember { mutableIntStateOf(0) }
+    var showTruncatedText by remember { mutableStateOf(true) }
+    
     val showMoreText = stringResource(R.string.show_more)
+    val density = LocalDensity.current
+
+    val animatedHeight by animateIntAsState(
+        targetValue = if (isExpanded) expandedHeight else collapsedHeight,
+        animationSpec = tween(durationMillis = 350),
+        label = "height",
+        finishedListener = { finalHeight ->
+            if (!isExpanded && finalHeight == collapsedHeight) {
+                showTruncatedText = true
+            }
+        }
+    )
+
+    LaunchedEffect(isExpanded) {
+        if (isExpanded) {
+            showTruncatedText = false
+        }
+    }
 
     val primary = MaterialTheme.colorScheme.primary
-    val textToShow = remember(text, isClickable, isExpanded) {
+    val textToShow = remember(text, isClickable, showTruncatedText) {
         buildAnnotatedString {
             when {
-                isClickable && !isExpanded -> {
+                isClickable && showTruncatedText -> {
                     val adjustedText = text
                         .substring(
                             startIndex = 0,
@@ -70,11 +92,17 @@ fun EchoExpandableText(
         }
     }
 
-    Text(
-        text = textToShow,
-        maxLines = if(isExpanded) Int.MAX_VALUE else collapsedMaxLine,
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (collapsedHeight > 0 && expandedHeight > 0) {
+                    Modifier.heightIn(max = with(density) { animatedHeight.toDp() })
+                } else {
+                    Modifier
+                }
+            )
+            .clipToBounds()
             .clickable(
                 enabled = isClickable,
                 interactionSource = null,
@@ -82,14 +110,28 @@ fun EchoExpandableText(
             ) {
                 isExpanded = !isExpanded
             }
-            .animateContentSize(),
-        onTextLayout = { result ->
-            if(!isExpanded && result.hasVisualOverflow) {
-                isClickable = true
-                lastCharacterIndex = result.getLineEnd(lineIndex = collapsedMaxLine - 1)
+    ) {
+        Text(
+            text = textToShow,
+            maxLines = Int.MAX_VALUE,
+            onTextLayout = { result ->
+                val trueHeight = result.multiParagraph.height.toInt()
+                
+                if (result.lineCount >= collapsedMaxLine && collapsedHeight == 0) {
+                    collapsedHeight = result.getLineBottom(collapsedMaxLine - 1).toInt()
+                }
+                
+                if (!showTruncatedText && trueHeight > collapsedHeight && trueHeight > expandedHeight) {
+                    expandedHeight = trueHeight
+                }
+                
+                if (result.lineCount > collapsedMaxLine) {
+                    isClickable = true
+                    lastCharacterIndex = result.getLineEnd(lineIndex = collapsedMaxLine - 1)
+                }
             }
-        }
-    )
+        )
+    }
 }
 
 @Preview(
